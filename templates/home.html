@@ -5,7 +5,7 @@
   <div class="hero">
     <div class="big-emoji">💗</div>
     <h1>Для Фарангиз</h1>
-    <div class="days">мы вместе уже <b>{{ days }}</b> {{ days|plural_days }}</div>
+    <div class="days">{{ together_text }} <b>{{ days }}</b> {{ days|plural_days }}</div>
   </div>
 
   {% if note %}
@@ -17,6 +17,22 @@
     {% if has_archive %}<a class="more" href="{{ url_for('notes_archive') }}">все записки →</a>{% endif %}
   </div>
   {% endif %}
+
+  <button class="miss" id="miss" type="button">🫂 Скучаю</button>
+  <div class="msg ok" id="missMsg"></div>
+
+  {% if bot_link %}
+  <a class="card tg" href="{{ bot_link }}" target="_blank" rel="noopener">
+    <span class="e">✈️</span>
+    <span><b>Подключи меня в Telegram</b><br><small>записка каждое утро и «Скучаю» прямо в телефон</small></span>
+  </a>
+  {% endif %}
+
+  <a class="card space-link" href="{{ url_for('space') }}">
+    <span class="e">🏡</span>
+    <span><b>Наше пространство</b><br><small>хотелки · фильмы · планы · фото</small></span>
+    <span class="arrow">→</span>
+  </a>
 
   <div class="section-title" style="margin-top:26px">Открой, когда…</div>
   {% if envelopes %}
@@ -35,4 +51,23 @@
 
   {% if session.admin %}<div class="foot"><a href="{{ url_for('admin') }}">админка</a></div>{% endif %}
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("miss").onclick = async function () {
+  const btn = this, out = document.getElementById("missMsg");
+  btn.disabled = true; btn.classList.add("pulse"); out.className = "msg ok";
+  try {
+    const r = await fetch("{{ url_for('api_miss') }}", {
+      method: "POST",
+      headers: { "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]').content },
+    });
+    const j = await r.json();
+    out.textContent = j.delivered
+      ? {{ ('Отправил ей 💌' if session.admin else 'Он уже знает 💗')|tojson }}
+      : "Записал 💗";
+  } catch { out.className = "msg bad"; out.textContent = "Не отправилось, попробуй ещё раз"; }
+  setTimeout(() => { btn.disabled = false; btn.classList.remove("pulse"); }, 3000);
+};
+</script>
 {% endblock %}

@@ -32,6 +32,54 @@ class Note(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class KV(db.Model):
+    """Настройки и служебные значения (chat_id в Telegram, дата счётчика и т.п.)."""
+    key = db.Column(db.String(64), primary_key=True)
+    value = db.Column(db.Text)
+
+    @staticmethod
+    def get(key, default=None):
+        row = db.session.get(KV, key)
+        return row.value if row and row.value is not None else default
+
+    @staticmethod
+    def set(key, value):
+        row = db.session.get(KV, key) or KV(key=key)
+        row.value = None if value is None else str(value)
+        db.session.add(row)
+        db.session.commit()
+
+
+class MissYou(db.Model):
+    """Нажатия «Скучаю»."""
+    id = db.Column(db.Integer, primary_key=True)
+    sender = db.Column(db.String(8), nullable=False)      # "her" | "me"
+    delivered = db.Column(db.Boolean, default=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class SharedItem(db.Model):
+    """Общее пространство: хотелки, фильмы, планы."""
+    id = db.Column(db.Integer, primary_key=True)
+    kind = db.Column(db.String(8), nullable=False)        # "wish" | "movie" | "plan"
+    text = db.Column(db.String(300), nullable=False)
+    link = db.Column(db.String(500))
+    plan_date = db.Column(db.Date)
+    done = db.Column(db.Boolean, default=False)
+    author = db.Column(db.String(8), nullable=False)      # "her" | "me"
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    done_at = db.Column(db.DateTime)
+
+
+class SharedPhoto(db.Model):
+    """Общий фотоальбом."""
+    id = db.Column(db.Integer, primary_key=True)
+    path = db.Column(db.String(255), nullable=False)
+    caption = db.Column(db.String(200))
+    author = db.Column(db.String(8), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
 DEFAULT_ENVELOPES = [
     ("Открой, когда грустно", "🌧️"),
     ("Открой, когда скучаешь по мне", "🫂"),

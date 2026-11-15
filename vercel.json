@@ -16,8 +16,8 @@
   ],
   "crons": [
     {
-      "path": "/healthz",
-      "schedule": "17 3 * * *"
+      "path": "/cron/daily",
+      "schedule": "30 3 * * *"
     }
   ]
 }

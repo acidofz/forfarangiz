@@ -43,7 +43,7 @@
       const file = box.dataset.kind === "image" ? await maybeCompress(original) : original;
 
       setStatus(box, "Получаю ссылку…");
-      const r = await fetch("/admin/upload-url", {
+      const r = await fetch(box.dataset.endpoint || "/admin/upload-url", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
         body: JSON.stringify({ kind: box.dataset.kind, filename: file.name, content_type: file.type }),

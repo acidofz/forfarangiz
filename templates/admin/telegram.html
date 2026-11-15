@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Telegram{% endblock %}
+{% block content %}
+<div class="wrap wide">
+  <a class="back" href="{{ url_for('admin') }}">← админка</a>
+  <h2>Telegram и «Скучаю»</h2>
+  {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+
+  {% if not enabled %}
+  <div class="card">
+    <p><b>Бот ещё не подключён.</b></p>
+    <p>1. В Telegram открой <b>@BotFather</b> → <code>/newbot</code> → придумай имя → скопируй токен.</p>
+    <p>2. Vercel → проект → Settings → Environment Variables → добавь <code>BOT_TOKEN</code> = токен → Redeploy.</p>
+    <p>3. Вернись сюда — появится кнопка включения.</p>
+    <p style="margin-top:14px">Без бота кнопка «Скучаю» на сайте только записывает нажатия (видно ниже).</p>
+  </div>
+  {% else %}
+  <div class="card">
+    <p>Webhook:
+      {% if info and info.url == expected %}<span style="color:var(--ok)">включён ✅</span>
+      {% else %}<span style="color:var(--bad)">не включён</span>{% endif %}
+      {% if info and info.last_error_message %}<br><small style="color:var(--bad)">последняя ошибка: {{ info.last_error_message }}</small>{% endif %}
+    </p>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button>{{ 'Переподключить webhook' if info and info.url == expected else 'Включить бота' }}</button>
+    </form>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <p><b>Ты:</b> {% if me_linked %}<span style="color:var(--ok)">подключён ✅</span>{% else %}<span style="color:var(--bad)">не подключён</span>{% endif %}</p>
+    {% if my_link %}<p><a href="{{ my_link }}" target="_blank" rel="noopener">Открыть бота и подключиться →</a></p>{% endif %}
+    <p style="margin-top:12px"><b>{{ names.her }}:</b> {% if her_linked %}<span style="color:var(--ok)">подключена ✅</span>{% else %}<span style="color:var(--bad)">не подключена</span>{% endif %}</p>
+    {% if her_link and not her_linked %}
+      <p><small>Её ссылка (на главной у неё уже есть кнопка «Подключи меня в Telegram»):</small></p>
+      <input value="{{ her_link }}" readonly onclick="this.select()">
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <h2 style="margin-top:22px">🫂 Последние «Скучаю»</h2>
+  <div class="card">
+    {% for m in misses %}
+    <div class="row"><div class="info"><b>{{ names[m.sender] }}</b>
+      <small>{{ m.created_at.strftime('%d.%m %H:%M') }} UTC · {{ 'доставлено в Telegram' if m.delivered else 'только на сайте' }}</small></div></div>
+    {% else %}<p>Пока никто не нажимал</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

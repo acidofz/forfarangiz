@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Наше пространство{% endblock %}
+{% block content %}
+<div class="wrap wide">
+  <a class="back" href="{{ url_for('home') }}">← на главную</a>
+  <h1 class="center">Наше пространство</h1>
+
+  <nav class="tabs">
+    {% for key, (icon, title, _) in tabs.items() %}
+    <a class="tab {{ 'active' if key == tab }}" href="{{ url_for('space', tab=key) }}"><span>{{ icon }}</span>{{ title }}</a>
+    {% endfor %}
+  </nav>
+  <p class="center tab-hint">{{ tabs[tab][2] }}</p>
+
+  {% if tab == 'photo' %}
+    <form class="card add" method="post" action="{{ url_for('space_photo_add') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="uploader" data-kind="image" data-endpoint="{{ url_for('space_upload_url') }}">
+        <input type="file" accept="image/*">
+        <input type="hidden" name="image_path">
+        <div class="up-status"></div>
+      </div>
+      <input name="caption" placeholder="Подпись (необязательно)" maxlength="200" style="margin-top:10px">
+      <button>Добавить фото</button>
+    </form>
+
+    {% if photos %}
+    <div class="album">
+      {% for p in photos %}
+      <figure class="ph">
+        <a href="{{ url_for('media', name=p.path) }}" target="_blank" rel="noopener">
+          <img src="{{ url_for('media', name=p.path) }}" alt="" loading="lazy">
+        </a>
+        <figcaption>
+          {% if p.caption %}<span>{{ p.caption }}</span>{% endif %}
+          <small>{{ names[p.author] }} · {{ p.created_at.strftime('%d.%m.%Y') }}</small>
+          <form method="post" action="{{ url_for('space_photo_delete', pid=p.id) }}" onsubmit="return confirm('Удалить фото?')">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <button class="x" title="удалить">✕</button>
+          </form>
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="card empty">Здесь будут наши фото 📸</div>
+    {% endif %}
+
+  {% else %}
+    <form class="card add" method="post" action="{{ url_for('space_add') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="kind" value="{{ tab }}">
+      <input name="text" required maxlength="300"
+             placeholder="{{ {'wish': 'Чего хочется?', 'movie': 'Какой фильм посмотрим?', 'plan': 'Куда сходим / что сделаем?'}[tab] }}">
+      <div class="add-row">
+        {% if tab == 'plan' %}<input type="date" name="plan_date" title="дата (необязательно)">{% endif %}
+        <input name="link" type="url" placeholder="Ссылка (необязательно)">
+      </div>
+      <button>Добавить</button>
+    </form>
+
+    {% if items %}
+    <div class="card list">
+      {% for it in items %}
+      <div class="item {{ 'done' if it.done }}">
+        <form method="post" action="{{ url_for('space_toggle', iid=it.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="tick" title="{{ 'вернуть' if it.done else 'готово' }}">{{ '✓' if it.done else '' }}</button>
+        </form>
+        <div class="body">
+          <div class="txt">{{ it.text }}</div>
+          <small>
+            {% if it.plan_date %}📅 {{ it.plan_date.strftime('%d.%m.%Y') }} · {% endif %}
+            {{ names[it.author] }}
+            {% if it.link %} · <a href="{{ it.link }}" target="_blank" rel="noopener">ссылка</a>{% endif %}
+          </small>
+        </div>
+        <form method="post" action="{{ url_for('space_delete', iid=it.id) }}" onsubmit="return confirm('Удалить?')">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <button class="x" title="удалить">✕</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="card empty">Пока пусто. Добавь первое 💗</div>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}{% if tab == 'photo' %}<script src="{{ url_for('static', filename='upload.js') }}"></script>{% endif %}{% endblock %}

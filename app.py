@@ -20,12 +20,21 @@ load_dotenv(BASE / ".env")
 import notes as N  # noqa: E402  (читает .env при импорте)
 import quest_config as Q  # noqa: E402
 import storage as S  # noqa: E402
-from models import DEFAULT_ENVELOPES, Envelope, Note, db  # noqa: E402
+import telegram as T  # noqa: E402
+from models import (DEFAULT_ENVELOPES, KV, Envelope, MissYou, Note,  # noqa: E402
+                    SharedItem, SharedPhoto, db)
 
 ON_VERCEL = bool(os.getenv("VERCEL"))
 IMG_EXT = {"jpg", "jpeg", "png", "webp", "gif", "heic"}
 AUDIO_EXT = {"mp3", "m4a", "ogg", "oga", "wav", "webm", "aac"}
-TOGETHER_SINCE = date(2026, 9, 14)
+TOGETHER_SINCE = date(2026, 9, 14)   # по умолчанию; меняется в админке → «Настройки»
+TOGETHER_TEXT = "мы вместе уже"
+SPACE_TABS = {
+    "wish": ("🎁", "Хотелки", "Что хочется: подарки, вещи, мечты"),
+    "movie": ("🎬", "Фильмы", "Что посмотреть вместе"),
+    "plan": ("🗓", "Планы", "Куда сходить и что сделать"),
+    "photo": ("📸", "Фото", "Наши фотографии"),
+}
 
 
 def database_url() -> str:
@@ -176,6 +185,47 @@ def check_csrf():
 KIND_EXT = {"image": IMG_EXT, "audio": AUDIO_EXT}
 
 
+def role() -> str:
+    """Кто сейчас на сайте: ты (вошёл в админку) или она."""
+    return "me" if session.get("admin") else "her"
+
+
+def site_url() -> str:
+    return ("https://" + request.host) if ON_VERCEL else request.host_url.rstrip("/")
+
+
+def together() -> tuple[int, str]:
+    since = TOGETHER_SINCE
+    raw = KV.get("together_since")
+    if raw:
+        try:
+            since = date.fromisoformat(raw)
+        except ValueError:
+            pass
+    return max(0, (N.today() - since).days), KV.get("together_text", TOGETHER_TEXT)
+
+
+def make_upload_target(kinds: set[str]):
+    """Выдать браузеру ссылку для прямой загрузки файла в хранилище."""
+    data = request.get_json(silent=True) or {}
+    kind = data.get("kind")
+    name = str(data.get("filename", ""))
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ON_VERCEL and not S.USE_SUPABASE:
+        return jsonify(error="Не настроено хранилище: добавь SUPABASE_SECRET_KEY в Vercel и сделай Redeploy"), 503
+    if kind not in kinds or ext not in KIND_EXT[kind]:
+        return jsonify(error=f"Формат .{ext or '?'} не поддерживается"), 400
+    if ext == "jpeg":
+        ext = "jpg"
+    path = f"{kind}/{uuid.uuid4().hex}.{ext}"
+    ctype = str(data.get("content_type") or "application/octet-stream")[:100]
+    try:
+        target = S.upload_target(path, ctype, url_for("local_upload", path=path), csrf_token())
+    except S.StorageError as e:
+        return jsonify(error=f"Хранилище не ответило: {e}"), 502
+    return jsonify(path=path, **target)
+
+
 def apply_media(obj, form):
     """Поля image/audio из формы: новый путь (уже загружен браузером) или удаление."""
     for field in ("image", "audio"):
@@ -256,13 +306,143 @@ def register_routes(app: Flask):
     def home():
         envelopes = (Envelope.query.filter_by(published=True)
                      .order_by(Envelope.position, Envelope.id).all())
-        days = (N.today() - TOGETHER_SINCE).days
+        days, together_text = together()
         note = N.ensure_today_published()
         if note and not session.get("admin") and not note.seen_at:
             note.seen_at = datetime.utcnow()
             db.session.commit()
-        return render_template("home.html", envelopes=envelopes, days=days, note=note,
-                               has_archive=len(N.archive()) > 1)
+        bot_link = None
+        if T.enabled() and not session.get("admin") and not T.chat_id("her"):
+            bot_link = T.start_link("her")
+        return render_template("home.html", envelopes=envelopes, days=days, together_text=together_text,
+                               note=note, has_archive=len(N.archive()) > 1, bot_link=bot_link)
+
+    # ----- «Скучаю»
+    @app.post("/api/miss")
+    @require_unlocked
+    def api_miss():
+        check_csrf()
+        now = datetime.utcnow().timestamp()
+        if now - session.get("last_miss", 0) < 10:   # защита от двойных нажатий
+            return jsonify(ok=True, delivered=True)
+        session["last_miss"] = now
+        return jsonify(ok=True, delivered=T.miss(role()))
+
+    # ----- общее пространство
+    @app.get("/space")
+    @require_unlocked
+    def space():
+        tab = request.args.get("tab", "wish")
+        if tab not in SPACE_TABS:
+            tab = "wish"
+        items, photos = [], []
+        if tab == "photo":
+            photos = SharedPhoto.query.order_by(SharedPhoto.created_at.desc()).all()
+        else:
+            q = SharedItem.query.filter_by(kind=tab)
+            if tab == "plan":
+                q = q.order_by(SharedItem.done, SharedItem.plan_date.is_(None), SharedItem.plan_date,
+                               SharedItem.created_at.desc())
+            else:
+                q = q.order_by(SharedItem.done, SharedItem.created_at.desc())
+            items = q.all()
+        return render_template("space.html", tab=tab, tabs=SPACE_TABS, items=items, photos=photos,
+                               me=role(), names={"her": T.HER_NAME, "me": T.MY_NAME})
+
+    @app.post("/space/item")
+    @require_unlocked
+    def space_add():
+        check_csrf()
+        f = request.form
+        kind = f.get("kind")
+        text_ = f.get("text", "").strip()[:300]
+        if kind not in ("wish", "movie", "plan") or not text_:
+            return redirect(url_for("space", tab=kind if kind in SPACE_TABS else "wish"))
+        link = f.get("link", "").strip()
+        try:
+            plan_date = date.fromisoformat(f.get("plan_date", "")) if f.get("plan_date") else None
+        except ValueError:
+            plan_date = None
+        item = SharedItem(kind=kind, text=text_, author=role(), plan_date=plan_date,
+                          link=link[:500] if link.startswith(("https://", "http://")) else None)
+        db.session.add(item)
+        db.session.commit()
+        icon, title, _ = SPACE_TABS[kind]
+        T.notify_other(role(), f"{icon} {T.esc(T.name_of(role()))} добавил(а) в «{title}»: <b>{T.esc(text_)}</b>")
+        return redirect(url_for("space", tab=kind))
+
+    @app.post("/space/item/<int:iid>/toggle")
+    @require_unlocked
+    def space_toggle(iid):
+        check_csrf()
+        item = db.get_or_404(SharedItem, iid)
+        item.done = not item.done
+        item.done_at = datetime.utcnow() if item.done else None
+        db.session.commit()
+        return redirect(url_for("space", tab=item.kind))
+
+    @app.post("/space/item/<int:iid>/delete")
+    @require_unlocked
+    def space_delete(iid):
+        check_csrf()
+        item = db.get_or_404(SharedItem, iid)
+        kind = item.kind
+        db.session.delete(item)
+        db.session.commit()
+        return redirect(url_for("space", tab=kind))
+
+    @app.post("/space/upload-url")
+    @require_unlocked
+    def space_upload_url():
+        check_csrf()
+        return make_upload_target({"image"})
+
+    @app.post("/space/photo")
+    @require_unlocked
+    def space_photo_add():
+        check_csrf()
+        path = request.form.get("image_path", "").strip()
+        if S.valid_path(path) and path.startswith("image/"):
+            db.session.add(SharedPhoto(path=path, caption=request.form.get("caption", "").strip()[:200] or None,
+                                       author=role()))
+            db.session.commit()
+            T.notify_other(role(), f"📸 {T.esc(T.name_of(role()))} добавил(а) фото в общий альбом")
+        return redirect(url_for("space", tab="photo"))
+
+    @app.post("/space/photo/<int:pid>/delete")
+    @require_unlocked
+    def space_photo_delete(pid):
+        check_csrf()
+        photo = db.get_or_404(SharedPhoto, pid)
+        S.delete(photo.path)
+        db.session.delete(photo)
+        db.session.commit()
+        return redirect(url_for("space", tab="photo"))
+
+    # ----- Telegram webhook и ежедневный крон
+    @app.post("/tg/webhook")
+    def tg_webhook():
+        if not T.enabled():
+            abort(404)
+        sent = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not hmac.compare_digest(sent, T.webhook_secret()):
+            abort(403)
+        T.handle_update(request.get_json(silent=True) or {}, site_url())
+        return jsonify(ok=True)
+
+    @app.get("/cron/daily")
+    def cron_daily():
+        """Vercel Cron раз в день (~8:00–9:00 по Ташкенту): записка дня + отправка ей в Telegram.
+        Заодно держит Supabase активным."""
+        secret = os.getenv("CRON_SECRET")
+        if secret and not hmac.compare_digest(request.headers.get("Authorization", ""), f"Bearer {secret}"):
+            abort(401)
+        note, _ = N.publish_today()
+        pushed = T.push_note(note, site_url()) if T.enabled() else False
+        left = N.queue_left()
+        if T.enabled() and left <= N.LOW_QUEUE:
+            T.send("me", f"📝 В очереди записок осталось {left}. Пора пополнить: {site_url()}/admin/notes")
+        return jsonify(ok=True, note=bool(note), pushed=pushed, queue_left=left)
 
     @app.get("/notes")
     @require_unlocked
@@ -308,30 +488,17 @@ def register_routes(app: Flask):
     @require_admin
     def admin_upload_url():
         check_csrf()
-        data = request.get_json(silent=True) or {}
-        kind = data.get("kind")
-        name = str(data.get("filename", ""))
-        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-        if ON_VERCEL and not S.USE_SUPABASE:
-            return jsonify(error="Не настроено хранилище: добавь SUPABASE_SECRET_KEY в Vercel и сделай Redeploy"), 503
-        if kind not in KIND_EXT or ext not in KIND_EXT[kind]:
-            return jsonify(error=f"Формат .{ext or '?'} не поддерживается"), 400
-        if ext == "jpeg":
-            ext = "jpg"
-        path = f"{kind}/{uuid.uuid4().hex}.{ext}"
-        ctype = str(data.get("content_type") or "application/octet-stream")[:100]
-        try:
-            target = S.upload_target(path, ctype, url_for("admin_local_upload", path=path), csrf_token())
-        except S.StorageError as e:
-            return jsonify(error=f"Хранилище не ответило: {e}"), 502
-        return jsonify(path=path, **target)
+        return make_upload_target({"image", "audio"})
 
-    @app.put("/admin/local-upload/<path:path>")
-    @require_admin
-    def admin_local_upload(path):
+    @app.put("/local-upload/<path:path>")
+    @require_unlocked
+    def local_upload(path):
+        """Только для запуска на своём компьютере (без Supabase)."""
         check_csrf()
         if S.USE_SUPABASE or not S.valid_path(path):
             abort(404)
+        if not session.get("admin") and not path.startswith("image/"):
+            abort(403)
         S.save_local(path, request.get_data())
         return jsonify(ok=True)
 
@@ -398,6 +565,42 @@ def register_routes(app: Flask):
         db.session.commit()
         flash("Удалено")
         return redirect(url_for("admin"))
+
+    # ----- админка: Telegram и настройки
+    @app.route("/admin/telegram", methods=["GET", "POST"])
+    @require_admin
+    def admin_telegram():
+        if request.method == "POST":
+            check_csrf()
+            res = T.set_webhook(site_url() + "/tg/webhook")
+            flash("Webhook включён ✅" if res and res.get("ok")
+                  else f"Не получилось: {(res or {}).get('description', 'нет BOT_TOKEN')}")
+            return redirect(url_for("admin_telegram"))
+        info = T.api("getWebhookInfo") if T.enabled() else None
+        misses = MissYou.query.order_by(MissYou.created_at.desc()).limit(10).all()
+        return render_template("admin/telegram.html", enabled=T.enabled(), info=(info or {}).get("result"),
+                               her_link=T.start_link("her") if T.enabled() else None,
+                               my_link=T.start_link("me") if T.enabled() else None,
+                               her_linked=bool(T.chat_id("her")), me_linked=bool(T.chat_id("me")),
+                               expected=site_url() + "/tg/webhook", misses=misses, names={"her": T.HER_NAME, "me": T.MY_NAME})
+
+    @app.route("/admin/settings", methods=["GET", "POST"])
+    @require_admin
+    def admin_settings():
+        if request.method == "POST":
+            check_csrf()
+            raw = request.form.get("together_since", "").strip()
+            try:
+                KV.set("together_since", date.fromisoformat(raw).isoformat() if raw else None)
+            except ValueError:
+                flash("Неверная дата")
+                return redirect(url_for("admin_settings"))
+            KV.set("together_text", request.form.get("together_text", "").strip()[:60] or None)
+            flash("Сохранено")
+            return redirect(url_for("admin_settings"))
+        days, text_ = together()
+        since = KV.get("together_since") or TOGETHER_SINCE.isoformat()
+        return render_template("admin/settings.html", days=days, together_text=text_, since=since)
 
     # ----- админка: записки
     @app.get("/admin/notes")
