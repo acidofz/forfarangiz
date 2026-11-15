@@ -93,7 +93,7 @@
       <div class="big-emoji">${s.emoji}</div>
       <h1>${esc(s.title)}</h1>${paras(s.text)}
       <div class="clue">${esc(s.clue)}</div>
-      <p style="margin-top:16px;font-family:'Playfair Display',serif;font-style:italic">${esc(s.signature)}</p>
+      <p class="signature">${esc(s.signature)}</p>
       <a class="btn" href="${esc(UI.homeUrl)}">${esc(s.button || "Дальше →")}</a>
     </div>`;
     burst(120);
