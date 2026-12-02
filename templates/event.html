@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="wrap">
+  <a class="back" href="{{ url_for('home') }}">← на главную</a>
+  {% if preview %}<div class="flash">Превью: ей это откроется в день события. Сейчас видишь только ты.</div>{% endif %}
+
+  <div class="card center event-hero">
+    <div class="garland" aria-hidden="true">✦ ✧ ✦ ✧ ✦</div>
+    <div class="big-num" id="num" data-to="{{ days }}">0</div>
+    <div class="big-num-label">{{ days|plural_days }} вместе</div>
+    <h1>{{ title }}</h1>
+    <p class="event-sub">и с наступающим Новым годом 🎄</p>
+  </div>
+
+  {% if letter %}
+  <div class="card letter-card">
+    <div class="label">Письмо</div>
+    <div class="letter">{{ letter|paragraphs }}</div>
+    <p class="signature">— Амир</p>
+  </div>
+  {% endif %}
+
+  {% if has_story %}<a class="btn" href="{{ url_for('story') }}">📖 Наши 100 дней</a>{% endif %}
+  {% if has_quest %}<a class="btn ghost" href="{{ url_for('event_quest') }}">🎁 Пройди квест — узнаешь, где я тебя жду</a>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const el = document.getElementById("num"), to = +el.dataset.to;
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce) { el.textContent = to; return; }
+  const dur = 1800, t0 = performance.now();
+  (function step(t) {
+    const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(to * e);
+    if (p < 1) requestAnimationFrame(step);
+  })(t0);
+})();
+</script>
+{% endblock %}

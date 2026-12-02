@@ -20,9 +20,10 @@ load_dotenv(BASE / ".env")
 import notes as N  # noqa: E402  (читает .env при импорте)
 import quest_config as Q  # noqa: E402
 import storage as S  # noqa: E402
+import event as E  # noqa: E402
 import telegram as T  # noqa: E402
-from models import (DEFAULT_ENVELOPES, KV, Envelope, MissYou, Note,  # noqa: E402
-                    SharedItem, SharedPhoto, db)
+from models import (DEFAULT_ENVELOPES, KV, Envelope, MissYou, Moment, Note,  # noqa: E402
+                    QuestStep, SharedItem, SharedPhoto, db)
 
 ON_VERCEL = bool(os.getenv("VERCEL"))
 IMG_EXT = {"jpg", "jpeg", "png", "webp", "gif", "heic"}
@@ -161,6 +162,18 @@ def require_unlocked(f):
     return wrapper
 
 
+def require_event(f):
+    """Раздел «100 дней»: ей — только с даты события, админу — всегда."""
+    @wraps(f)
+    def wrapper(*a, **kw):
+        if not unlocked():
+            return redirect(url_for("quest"))
+        if not session.get("admin") and not E.is_open():
+            return redirect(url_for("home"))
+        return f(*a, **kw)
+    return wrapper
+
+
 def require_admin(f):
     @wraps(f)
     def wrapper(*a, **kw):
@@ -229,6 +242,8 @@ def make_upload_target(kinds: set[str]):
 def apply_media(obj, form):
     """Поля image/audio из формы: новый путь (уже загружен браузером) или удаление."""
     for field in ("image", "audio"):
+        if not hasattr(obj, field):
+            continue
         old = getattr(obj, field)
         if form.get(f"remove_{field}"):
             S.delete(old)
@@ -243,6 +258,13 @@ def apply_media(obj, form):
 # ---------------------------------------------------------------- routes
 def register_routes(app: Flask):
     app.jinja_env.globals["csrf_token"] = csrf_token
+
+    @app.context_processor
+    def inject_season():
+        try:
+            return {"snow": E.snow_on()}
+        except Exception:  # noqa: BLE001
+            return {"snow": False}
 
     @app.template_filter("paragraphs")
     def paragraphs(text: str):
@@ -268,7 +290,8 @@ def register_routes(app: Flask):
         if request.args.get("reset") is not None:
             session.pop("quest_level", None)
             session.pop("mistakes", None)
-        return render_template("quest.html", intro=Q.INTRO, wrong=Q.WRONG, hint_after=Q.HINT_AFTER)
+        return render_template("quest.html", intro=Q.INTRO, wrong=Q.WRONG, hint_after=Q.HINT_AFTER,
+                               api=url_for("quest_state"), home_url=url_for("home"))
 
     @app.get("/api/quest")
     def quest_state():
@@ -304,6 +327,9 @@ def register_routes(app: Flask):
     @app.get("/home")
     @require_unlocked
     def home():
+        if E.is_today() and not session.get("admin") and not session.get("seen_100"):
+            session["seen_100"] = True
+            return redirect(url_for("event_page"))
         envelopes = (Envelope.query.filter_by(published=True)
                      .order_by(Envelope.position, Envelope.id).all())
         days, together_text = together()
@@ -314,8 +340,82 @@ def register_routes(app: Flask):
         bot_link = None
         if T.enabled() and not session.get("admin") and not T.chat_id("her"):
             bot_link = T.start_link("her")
+        event_card = None
+        if E.is_open() or session.get("admin"):
+            event_card = {"title": E.text("event_title"), "open": E.is_open(), "days_left": E.days_left()}
         return render_template("home.html", envelopes=envelopes, days=days, together_text=together_text,
-                               note=note, has_archive=len(N.archive()) > 1, bot_link=bot_link)
+                               note=note, has_archive=len(N.archive()) > 1, bot_link=bot_link,
+                               event_card=event_card)
+
+    # ----- «100 дней»
+    @app.get("/100")
+    @require_event
+    def event_page():
+        days, _ = together()
+        has_story = Moment.query.filter_by(published=True).count() > 0
+        return render_template("event.html", title=E.text("event_title"), letter=E.text("event_letter"),
+                               days=days, has_story=has_story, has_quest=len(E.steps()) > 0,
+                               preview=not E.is_open())
+
+    @app.get("/story")
+    @require_event
+    def story():
+        since = TOGETHER_SINCE
+        raw = KV.get("together_since")
+        if raw:
+            try:
+                since = date.fromisoformat(raw)
+            except ValueError:
+                pass
+        moments = (Moment.query.filter_by(published=True)
+                   .order_by(Moment.day.isnot(None), Moment.day, Moment.position, Moment.id).all())
+        return render_template("story.html", moments=moments, since=since)
+
+    @app.get("/100/quest")
+    @require_event
+    def event_quest():
+        if request.args.get("reset") is not None:
+            session.pop(E.SESSION_KEY, None)
+        intro = {"emoji": "🎄", "title": E.text("event_title"), "text": [E.text("event_quest_intro")],
+                 "button": "Начать"}
+        return render_template("quest.html", intro=intro, wrong=Q.WRONG, hint_after=Q.HINT_AFTER,
+                               api=url_for("q100_state"), home_url=url_for("story"))
+
+    @app.get("/api/q100")
+    @require_event
+    def q100_state():
+        all_steps = E.steps()
+        lvl = session.get(E.SESSION_KEY, -1)
+        if lvl < 0:
+            return jsonify(stage="intro")
+        if lvl >= len(all_steps):
+            return jsonify(stage="final", final=E.final(url_for("story")), total=len(all_steps))
+        return jsonify(stage="level", level=E.public_level(lvl, all_steps))
+
+    @app.post("/api/q100/start")
+    @require_event
+    def q100_start():
+        check_csrf()
+        if session.get(E.SESSION_KEY, -1) < 0:
+            session[E.SESSION_KEY] = 0
+        return q100_state()
+
+    @app.post("/api/q100/answer")
+    @require_event
+    def q100_answer():
+        check_csrf()
+        all_steps = E.steps()
+        lvl = session.get(E.SESSION_KEY, -1)
+        if not 0 <= lvl < len(all_steps):
+            return q100_state()
+        answer = (request.get_json(silent=True) or {}).get("answer", "")[:200]
+        step = all_steps[lvl]
+        if E.check(answer, step):
+            session[E.SESSION_KEY] = lvl + 1
+            if lvl + 1 == len(all_steps) and not session.get("admin"):
+                T.notify_other("her", "🎁 Фарангиз прошла квест «100 дней»! Она уже знает, где тебя искать")
+            return jsonify(correct=True, success=step.success or "Верно! 💗")
+        return jsonify(correct=False)
 
     # ----- «Скучаю»
     @app.post("/api/miss")
@@ -565,6 +665,100 @@ def register_routes(app: Flask):
         db.session.commit()
         flash("Удалено")
         return redirect(url_for("admin"))
+
+    # ----- админка: «100 дней»
+    @app.route("/admin/event", methods=["GET", "POST"])
+    @require_admin
+    def admin_event():
+        if request.method == "POST":
+            check_csrf()
+            f = request.form
+            raw = f.get("event_date", "").strip()
+            try:
+                KV.set("event_date", date.fromisoformat(raw).isoformat() if raw else None)
+            except ValueError:
+                flash("Неверная дата")
+                return redirect(url_for("admin_event"))
+            for key in ("event_title", "event_letter", "event_clue", "event_quest_intro"):
+                KV.set(key, f.get(key, "").strip() or None)
+            flash("Сохранено")
+            return redirect(url_for("admin_event"))
+        moments = Moment.query.order_by(Moment.day.isnot(None), Moment.day, Moment.position, Moment.id).all()
+        return render_template("admin/event.html", event_date=E.event_date().isoformat(),
+                               title=E.text("event_title"), letter=E.text("event_letter"),
+                               clue=E.text("event_clue"), quest_intro=E.text("event_quest_intro"),
+                               moments=moments, steps=E.steps(), is_open=E.is_open(), days_left=E.days_left())
+
+    @app.route("/admin/moment/new", methods=["GET", "POST"])
+    @app.route("/admin/moment/<int:mid>", methods=["GET", "POST"])
+    @require_admin
+    def admin_moment(mid=None):
+        m = db.get_or_404(Moment, mid) if mid else Moment(published=True)
+        if request.method == "POST":
+            check_csrf()
+            f = request.form
+            m.title = f.get("title", "").strip()[:120] or "Без названия"
+            m.text = f.get("text", "")
+            try:
+                m.day = date.fromisoformat(f.get("day", "")) if f.get("day") else None
+            except ValueError:
+                m.day = None
+            try:
+                m.position = int(f.get("position") or 0)
+            except ValueError:
+                m.position = 0
+            m.published = "published" in f
+            apply_media(m, f)
+            db.session.add(m)
+            db.session.commit()
+            flash("Момент сохранён")
+            return redirect(url_for("admin_event"))
+        return render_template("admin/moment.html", m=m)
+
+    @app.post("/admin/moment/<int:mid>/delete")
+    @require_admin
+    def admin_moment_delete(mid):
+        check_csrf()
+        m = db.get_or_404(Moment, mid)
+        S.delete(m.image)
+        db.session.delete(m)
+        db.session.commit()
+        flash("Удалено")
+        return redirect(url_for("admin_event"))
+
+    @app.route("/admin/step/new", methods=["GET", "POST"])
+    @app.route("/admin/step/<int:sid>", methods=["GET", "POST"])
+    @require_admin
+    def admin_step(sid=None):
+        st = db.get_or_404(QuestStep, sid) if sid else QuestStep(quest="100", position=len(E.steps()))
+        if request.method == "POST":
+            check_csrf()
+            f = request.form
+            st.question = f.get("question", "").strip()[:300]
+            st.answers = "\n".join(a.strip() for a in f.get("answers", "").splitlines() if a.strip())
+            st.hint = f.get("hint", "").strip()[:300] or None
+            st.success = f.get("success", "").strip()[:200] or None
+            try:
+                st.position = int(f.get("position") or 0)
+            except ValueError:
+                st.position = 0
+            if not st.question or not st.answers:
+                flash("Нужны вопрос и хотя бы один ответ")
+                return redirect(request.url)
+            db.session.add(st)
+            db.session.commit()
+            flash("Вопрос сохранён")
+            return redirect(url_for("admin_event"))
+        return render_template("admin/step.html", st=st)
+
+    @app.post("/admin/step/<int:sid>/delete")
+    @require_admin
+    def admin_step_delete(sid):
+        check_csrf()
+        db.session.delete(db.get_or_404(QuestStep, sid))
+        db.session.commit()
+        flash("Удалено")
+        return redirect(url_for("admin_event"))
 
     # ----- админка: Telegram и настройки
     @app.route("/admin/telegram", methods=["GET", "POST"])

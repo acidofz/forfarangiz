@@ -9,7 +9,8 @@
     intro: {{ intro|tojson }},
     wrong: {{ wrong|tojson }},
     hintAfter: {{ hint_after|tojson }},
-    homeUrl: {{ url_for('home')|tojson }},
+    homeUrl: {{ home_url|tojson }},
+    api: {{ api|tojson }},
   };
 </script>
 <script src="{{ url_for('static', filename='quest.js') }}"></script>

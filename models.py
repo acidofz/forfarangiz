@@ -80,6 +80,29 @@ class SharedPhoto(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
 
+class Moment(db.Model):
+    """Лента «Наша история» для страницы 100 дней."""
+    id = db.Column(db.Integer, primary_key=True)
+    day = db.Column(db.Date)                              # можно без даты
+    title = db.Column(db.String(120), nullable=False)
+    text = db.Column(db.Text, default="")
+    image = db.Column(db.String(255))
+    position = db.Column(db.Integer, default=0)
+    published = db.Column(db.Boolean, default=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class QuestStep(db.Model):
+    """Вопросы второго квеста (100 дней). Ответы хранятся только в базе."""
+    id = db.Column(db.Integer, primary_key=True)
+    quest = db.Column(db.String(16), nullable=False, default="100")
+    position = db.Column(db.Integer, default=0)
+    question = db.Column(db.String(300), nullable=False)
+    answers = db.Column(db.Text, nullable=False)          # по одному варианту на строку
+    hint = db.Column(db.String(300))
+    success = db.Column(db.String(200))
+
+
 DEFAULT_ENVELOPES = [
     ("Открой, когда грустно", "🌧️"),
     ("Открой, когда скучаешь по мне", "🫂"),

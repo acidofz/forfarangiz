@@ -30,5 +30,6 @@
 })();
 </script>
 {% block scripts %}{% endblock %}
+{% if snow %}<script src="{{ url_for('static', filename='snow.js') }}" defer></script>{% endif %}
 </body>
 </html>

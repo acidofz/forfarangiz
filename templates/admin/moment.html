@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Момент{% endblock %}
+{% block content %}
+<div class="wrap wide">
+  <a class="back" href="{{ url_for('admin_event') }}">← 100 дней</a>
+  <form class="card" method="post">
+    <h2>{{ 'Момент' if m.id else 'Новый момент' }}</h2>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="inline">
+      <div class="field" style="flex:0 0 170px"><label>Дата (необязательно)</label>
+        <input type="date" name="day" value="{{ m.day.isoformat() if m.day else '' }}"></div>
+      <div class="field"><label>Заголовок</label><input name="title" value="{{ m.title or '' }}" required maxlength="120"></div>
+    </div>
+    <div class="field"><label>Текст</label><textarea name="text" style="min-height:140px">{{ m.text or '' }}</textarea></div>
+    <div class="field">
+      <label>Фото</label>
+      {% if m.image %}
+        <img class="photo" style="max-height:200px;object-fit:cover" src="{{ url_for('media', name=m.image) }}" alt="">
+        <label class="check"><input type="checkbox" name="remove_image" value="1"> удалить фото</label>
+      {% endif %}
+      <div class="uploader" data-kind="image">
+        <input type="file" accept="image/*">
+        <input type="hidden" name="image_path">
+        <div class="up-status"></div>
+      </div>
+    </div>
+    <div class="field"><label>Порядок (если даты совпадают или их нет)</label><input name="position" type="number" value="{{ m.position or 0 }}"></div>
+    <label class="check"><input type="checkbox" name="published" {{ 'checked' if m.published }}> Показывать</label>
+    <button>Сохранить</button>
+  </form>
+  {% if m.id %}
+  <form method="post" action="{{ url_for('admin_moment_delete', mid=m.id) }}" onsubmit="return confirm('Удалить момент?')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="danger">Удалить</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='upload.js') }}"></script>{% endblock %}

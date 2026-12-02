@@ -1,5 +1,6 @@
 (function () {
   const UI = window.QUEST_UI;
+  const API = UI.api || "/api/quest";   // один движок для обоих квестов
   const app = document.getElementById("app");
   const csrf = document.querySelector('meta[name="csrf-token"]').content;
   let mistakes = 0;
@@ -36,7 +37,7 @@
       <div class="big-emoji">${s.emoji}</div>
       <h1>${esc(s.title)}</h1>${paras(s.text)}
       <button id="go">${esc(s.button)}</button></div>`;
-    document.getElementById("go").onclick = async () => render(await api("/api/quest/start", {}));
+    document.getElementById("go").onclick = async () => render(await api(API + "/start", {}));
   }
 
   function renderLevel(lvl) {
@@ -64,13 +65,13 @@
       if (!input.value.trim()) return;
       btn.disabled = true;
       let res;
-      try { res = await api("/api/quest/answer", { answer: input.value }); }
+      try { res = await api(API + "/answer", { answer: input.value }); }
       catch { msg.className = "msg bad"; msg.textContent = "Что-то с интернетом, попробуй ещё раз"; btn.disabled = false; return; }
 
       if (res.correct) {
         msg.className = "msg ok"; msg.textContent = res.success || "Верно!";
         input.disabled = true; burst(18);
-        setTimeout(async () => render(await api("/api/quest")), 1400);
+        setTimeout(async () => render(await api(API)), 1400);
       } else {
         btn.disabled = false;
         mistakes++;
@@ -94,7 +95,7 @@
       <h1>${esc(s.title)}</h1>${paras(s.text)}
       <div class="clue">${esc(s.clue)}</div>
       <p class="signature">${esc(s.signature)}</p>
-      <a class="btn" href="${esc(UI.homeUrl)}">${esc(s.button || "Дальше →")}</a>
+      <a class="btn" href="${esc(s.url || UI.homeUrl)}">${esc(s.button || "Дальше →")}</a>
     </div>`;
     burst(120);
   }
@@ -113,7 +114,7 @@
     }
   }
 
-  api("/api/quest").then(render).catch(() => {
+  api(API).then(render).catch(() => {
     app.innerHTML = '<div class="card center"><p>Не получилось загрузить. Обнови страницу 🙏</p></div>';
   });
 })();

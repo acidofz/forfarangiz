@@ -28,6 +28,15 @@
   </a>
   {% endif %}
 
+  {% if event_card %}
+  <a class="card event-link" href="{{ url_for('event_page') }}">
+    <span class="e">🎄</span>
+    <span><b>{{ event_card.title }}</b><br>
+      <small>{% if event_card.open %}сюрприз для тебя — открой{% else %}превью для тебя: откроется ей через {{ event_card.days_left }} {{ event_card.days_left|plural_days }}{% endif %}</small></span>
+    <span class="arrow">→</span>
+  </a>
+  {% endif %}
+
   <a class="card space-link" href="{{ url_for('space') }}">
     <span class="e">🏡</span>
     <span><b>Наше пространство</b><br><small>хотелки · фильмы · планы · фото</small></span>

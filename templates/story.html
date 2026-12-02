@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Наши 100 дней{% endblock %}
+{% block content %}
+<div class="wrap">
+  <a class="back" href="{{ url_for('event_page') }}">← назад</a>
+  <h1 class="center">Наши 100 дней</h1>
+
+  <div class="timeline">
+    {% for m in moments %}
+    <article class="moment" style="animation-delay:{{ loop.index0 * 0.08 }}s">
+      <div class="dot"></div>
+      <div class="card">
+        <div class="label">
+          {% if m.day %}{{ m.day.strftime('%d.%m.%Y') }}{% set n = (m.day - since).days %}{% if n == 0 %} · начало{% elif n > 0 %} · день {{ n }}{% endif %}{% else %}в самом начале{% endif %}
+        </div>
+        <h2>{{ m.title }}</h2>
+        {% if m.image %}<img class="photo" src="{{ url_for('media', name=m.image) }}" alt="" loading="lazy">{% endif %}
+        {% if m.text and m.text.strip() %}<div class="letter">{{ m.text|paragraphs }}</div>{% endif %}
+      </div>
+    </article>
+    {% else %}
+    <div class="card empty">История скоро появится 💗</div>
+    {% endfor %}
+  </div>
+
+  <p class="center story-end">…и это только начало.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Вопрос{% endblock %}
+{% block content %}
+<div class="wrap wide">
+  <a class="back" href="{{ url_for('admin_event') }}">← 100 дней</a>
+  {% for msg in get_flashed_messages() %}<div class="flash" style="color:var(--bad)">{{ msg }}</div>{% endfor %}
+  <form class="card" method="post">
+    <h2>{{ 'Вопрос' if st.id else 'Новый вопрос' }}</h2>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="field"><label>Вопрос</label><input name="question" value="{{ st.question or '' }}" required maxlength="300"></div>
+    <div class="field"><label>Правильные ответы — по одному на строку. Регистр и знаки не важны; засчитывается, если ответ содержит вариант.</label>
+      <textarea name="answers" style="min-height:110px" required>{{ st.answers or '' }}</textarea></div>
+    <div class="field"><label>Подсказка (покажется после 2 ошибок)</label><input name="hint" value="{{ st.hint or '' }}" maxlength="300"></div>
+    <div class="field"><label>Фраза после верного ответа</label><input name="success" value="{{ st.success or '' }}" maxlength="200"></div>
+    <div class="field"><label>Порядок</label><input name="position" type="number" value="{{ st.position or 0 }}"></div>
+    <button>Сохранить</button>
+  </form>
+  {% if st.id %}
+  <form method="post" action="{{ url_for('admin_step_delete', sid=st.id) }}" onsubmit="return confirm('Удалить вопрос?')">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="danger">Удалить</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
