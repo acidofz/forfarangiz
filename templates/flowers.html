@@ -5,14 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Цветы для тебя</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=Manrope:wght@600&display=swap" rel="stylesheet">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
   canvas{display:block;width:100vw;height:100vh;height:100dvh}
   .bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:14px 16px calc(14px + env(safe-area-inset-bottom));
-    opacity:0;transition:opacity .8s;font:600 14px Manrope,system-ui,sans-serif}
+    opacity:0;transition:opacity .8s;font:600 14px system-ui,sans-serif}
   .bar.show{opacity:1}
   .bar a,.bar button{color:rgba(255,255,255,.75);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);
     border-radius:999px;padding:9px 16px;text-decoration:none;font:inherit;cursor:pointer}
@@ -27,13 +24,11 @@
 <script src="{{ url_for('static', filename='flowers.js') }}"></script>
 <script>
 (async function () {
-  let code = "";
-  try { code = await (await fetch("{{ url_for('static', filename='flowers.js') }}")).text(); } catch (e) {}
   const canvas = document.getElementById("c"), bar = document.getElementById("bar");
   let scene, last;
   function start() {
     bar.classList.remove("show");
-    scene = CodeFlowers.createScene(canvas, { code, signature: {{ signature|tojson }} });
+    scene = CodeFlowers.createScene(canvas, {});
     last = performance.now();
     requestAnimationFrame(loop);
   }
@@ -45,7 +40,6 @@
   }
   document.getElementById("again").onclick = start;
   addEventListener("resize", () => { clearTimeout(window.__rz); window.__rz = setTimeout(start, 300); });
-  if (document.fonts) await document.fonts.ready;
   start();
 })();
 </script>

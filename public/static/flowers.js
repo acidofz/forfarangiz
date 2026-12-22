@@ -1,6 +1,6 @@
 // Лилии, нарисованные кодом. Для Фарангиз 💐
-// Всё рисуется на одном canvas: сначала бежит этот же код, потом лилии
-// распускаются тысячами тонких нитей, в конце появляется подпись.
+// Букет распускается тысячами тонких нитей на чёрном фоне.
+// (Опционально: бегущий код в начале и подпись — через opts.code / caption / signature.)
 (function (root) {
   "use strict";
 
@@ -43,18 +43,30 @@
     const r = rng(seed || 23122026);
     const S = Math.min(W, H * 0.62);
     const flowers = [
-      { cx: W * 0.34, cy: H * 0.30, scale: S / 520, tilt: 0.55, roll: -0.35, delay: 0.00 },
-      { cx: W * 0.70, cy: H * 0.40, scale: S / 560, tilt: 0.40, roll: 0.55, delay: 0.18 },
-      { cx: W * 0.36, cy: H * 0.66, scale: S / 600, tilt: 0.75, roll: -0.15, delay: 0.32 },
+      { cx: W * 0.30, cy: H * 0.24, scale: S / 400, tilt: 0.50, roll: -0.35, delay: 0.00 },
+      { cx: W * 0.66, cy: H * 0.40, scale: S / 450, tilt: 0.38, roll: 0.55, delay: 0.16 },
+      { cx: W * 0.32, cy: H * 0.66, scale: S / 440, tilt: 0.70, roll: -0.15, delay: 0.30 },
     ];
-    const base = [W * 0.52, H * 0.97];
+    const base = [W * 0.56, H * 1.0];
     const strokes = [];   // {pts:[[x,y]...], color, alpha, width, start, dur, glow}
 
     function addStroke(pts, color, alpha, width, start, dur, glow) {
       strokes.push({ pts, color, alpha, width, start, dur, glow: !!glow, drawn: 0 });
     }
 
-    // стебли (рисуются первыми)
+    // тонкие белые нити «паутинкой» за букетом, как в string art
+    const anchors = [];
+    flowers.forEach((F) => { for (let i = 0; i < 26; i++) {
+      const a = r() * Math.PI * 2, d = (60 + r() * 150) * F.scale;
+      anchors.push([F.cx + Math.cos(a) * d, F.cy + Math.sin(a) * d * 0.8]);
+    } });
+    for (let k = 0; k < 220; k++) {
+      const a = anchors[Math.floor(r() * anchors.length)], b = anchors[Math.floor(r() * anchors.length)];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 40) continue;
+      addStroke([a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b], WHITE, 0.07, 0.6, r() * 0.35, 0.5, true);
+    }
+
+    // стебли
     const stemPts = (from, to, bend) => {
       const pts = [];
       for (let i = 0; i <= 40; i++) {
@@ -73,7 +85,7 @@
       }
     });
     // бутон
-    const bud = { cx: W * 0.80, cy: H * 0.16 };
+    const bud = { cx: W * 0.83, cy: H * 0.10 };
     for (let k = 0; k < 10; k++) {
       const j = (r() - 0.5) * 3;
       addStroke(stemPts([base[0] + j, base[1]], [bud.cx + j, bud.cy + 70], 30), GREEN, 0.18, 1, r() * 0.08, 0.55);
@@ -149,8 +161,8 @@
         }
         addStroke(pts, isPistil ? LIME : mix(LIME, WHITE, 0.3), 0.9, 1.8, 0.95 + F.delay, 0.3, false);
         const tip = pts[pts.length - 1], prev = pts[pts.length - 2];
-        strokes.push({ kind: "ellipse", x: tip[0], y: tip[1], rx: (isPistil ? 5 : 9) * F.scale * 1.6,
-          ry: (isPistil ? 5 : 3.4) * F.scale * 1.6, rot: Math.atan2(tip[1] - prev[1], tip[0] - prev[0]) + Math.PI / 2,
+        strokes.push({ kind: "ellipse", x: tip[0], y: tip[1], rx: (isPistil ? 5 : 9) * F.scale * 1.05,
+          ry: (isPistil ? 5 : 3.4) * F.scale * 1.05, rot: Math.atan2(tip[1] - prev[1], tip[0] - prev[0]) + Math.PI / 2,
           color: isPistil ? [120, 160, 70] : ANTHER, start: 1.2 + F.delay, dur: 0.05, drawn: 0, pts: [0, 0] });
       }
     });
@@ -172,9 +184,9 @@
     lctx.scale(dpr, dpr); lctx.lineCap = "round";
 
     const strokes = buildBouquet(W, H, opts.seed);
-    const CODE_T = opts.codeSeconds ?? 2.6, BLOOM_T = opts.bloomSeconds ?? 5.5;
+    const CODE_T = opts.code ? (opts.codeSeconds ?? 2.6) : 0, BLOOM_T = opts.bloomSeconds ?? 6;
     const code = (opts.code || "").split("\n").filter(Boolean);
-    const caption = opts.caption || ["Зачем покупать цветы,", "если их можно написать кодом?"];
+    const caption = opts.caption || [];
     const signature = opts.signature || "";
     let time = 0;
 
@@ -196,7 +208,7 @@
     }
 
     function drawCaption(alpha) {
-      if (alpha <= 0) return;
+      if (alpha <= 0 || (!caption.length && !signature)) return;
       ctx.save(); ctx.globalAlpha = alpha; ctx.textAlign = "center";
       const fs = Math.round(W / 17);
       const by = H * 0.50 - fs * 1.1, bh = fs * 1.25 * caption.length + fs * 0.6;
@@ -247,7 +259,7 @@
       ctx.drawImage(layer, 0, 0);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawCode(1 - Math.max(0, (time - CODE_T * 0.6) / (CODE_T * 0.5)));
-      const capT = CODE_T * 0.75 + BLOOM_T * 0.75;
+      const capT = CODE_T * 0.75 + BLOOM_T * 0.8;
       drawCaption(Math.min(1, Math.max(0, (time - capT) / 1.2)));
       return time > capT + 1.5;   // всё показано
     }

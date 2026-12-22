@@ -360,8 +360,7 @@ def register_routes(app: Flask):
     @app.get("/flowers")
     @require_event
     def flowers():
-        return render_template("flowers.html", back_url=url_for("event_page"),
-                               signature="для Фарангиз · 100 дней 💗")
+        return render_template("flowers.html", back_url=url_for("event_page"))
 
     @app.get("/story")
     @require_event
