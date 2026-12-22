@@ -71,16 +71,21 @@ def public_level(i: int, all_steps: list[QuestStep]) -> dict:
 
 
 def final(url: str) -> dict:
-    clue = text("event_clue") or "Подсказка скоро появится 💗"
+    clue = text("event_clue") or "Твой подарок — 100 причин, почему я тебя люблю. По одной на каждый наш день 💗"
     return {
         "emoji": "🎁",
         "title": "Ты прошла!",
-        "text": ["100 дней — это только начало.", "А теперь самое главное:"],
+        "text": ["100 дней — это только начало."],
         "clue": clue,
         "signature": "— Амир",
-        "button": "К нашей истории →",
+        "button": "Открыть 100 причин →",
         "url": url,
     }
+
+
+def quest_done(session) -> bool:
+    n = len(steps())
+    return n > 0 and session.get(SESSION_KEY, -1) >= n
 
 
 def check(answer: str, step: QuestStep) -> bool:

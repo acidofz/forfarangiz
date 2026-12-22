@@ -9,7 +9,6 @@
   <div class="card">
     <p>Статус: {% if is_open %}<b style="color:var(--ok)">открыто для неё</b>{% else %}<b>скрыто от неё</b>, откроется через {{ days_left }} {{ days_left|plural_days }}{% endif %}.
       В день события при первом заходе сайт сам откроет ей эту страницу.</p>
-    {% if not clue %}<p style="color:var(--bad)">⚠️ Не заполнена подсказка в конце квеста (куда ей прийти).</p>{% endif %}
     {% if not letter %}<p style="color:var(--bad)">⚠️ Не написано письмо на главной странице события.</p>{% endif %}
     <a class="btn ghost" href="{{ url_for('event_page') }}">Посмотреть как она</a>
     <a class="btn ghost" href="{{ url_for('event_quest', reset=1) }}">Пройти квест заново (тест)</a>
@@ -25,8 +24,8 @@
       <textarea name="event_letter" placeholder="100 дней назад…">{{ letter }}</textarea></div>
     <div class="field"><label>Вступление к квесту</label>
       <input name="event_quest_intro" value="{{ quest_intro }}" maxlength="300"></div>
-    <div class="field"><label>Подсказка в конце квеста — где и когда ты её ждёшь</label>
-      <textarea name="event_clue" style="min-height:90px" placeholder="Жду тебя в … в 19:00">{{ clue }}</textarea></div>
+    <div class="field"><label>Текст в конце квеста (необязательно — по умолчанию: «Твой подарок — 100 причин…»)</label>
+      <textarea name="event_clue" style="min-height:90px" placeholder="Твой подарок — 100 причин, почему я тебя люблю…">{{ clue }}</textarea></div>
     <button>Сохранить</button>
   </form>
 
@@ -55,5 +54,9 @@
     {% else %}<p>Вопросов нет — кнопка квеста не появится</p>{% endfor %}
   </div>
   <a class="btn ghost" href="{{ url_for('admin_step') }}">+ Добавить вопрос</a>
+
+  <h2 style="margin-top:22px">💌 100 причин</h2>
+  <a class="btn" href="{{ url_for('admin_reasons') }}">Редактировать причины</a>
+  <a class="btn ghost" href="{{ url_for('reasons') }}">Посмотреть как она</a>
 </div>
 {% endblock %}

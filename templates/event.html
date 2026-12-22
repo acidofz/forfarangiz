@@ -21,9 +21,9 @@
   </div>
   {% endif %}
 
-  <a class="btn" href="{{ url_for('flowers') }}">💐 Цветы для тебя</a>
+  <a class="btn ghost" href="{{ url_for('flowers') }}">💐 Цветы для тебя</a>
   {% if has_story %}<a class="btn ghost" href="{{ url_for('story') }}">📖 Наши 100 дней</a>{% endif %}
-  {% if has_quest %}<a class="btn ghost" href="{{ url_for('event_quest') }}">🎁 Пройди квест — узнаешь, где я тебя жду</a>{% endif %}
+  {% if has_quest %}<a class="btn" href="{{ url_for('event_quest') }}">🎁 Пройди квест — там твой подарок</a>{% endif %}
 </div>
 {% endblock %}
 {% block scripts %}

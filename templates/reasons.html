@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}100 причин{% endblock %}
+{% block content %}
+<div class="wrap">
+  <a class="back" href="{{ url_for('event_page') }}">← назад</a>
+  <h1 class="center reasons-title">{{ reasons|length }} причин,<br>почему я тебя люблю</h1>
+  <p class="center reasons-sub">по одной на каждый наш день · нажимай на конверты</p>
+  <p class="center reasons-progress" id="progress"></p>
+
+  {% if reasons %}
+  <div class="reasons-grid" id="grid">
+    {% for r in reasons %}
+    <button type="button" class="rtile" data-i="{{ loop.index0 }}" aria-label="Причина {{ loop.index }}"><span>{{ loop.index }}</span></button>
+    {% endfor %}
+  </div>
+  <button class="btn ghost" id="random" type="button">✨ Случайная причина</button>
+  {% else %}
+  <div class="card empty">Причины скоро появятся 💗</div>
+  {% endif %}
+</div>
+
+<div class="rmodal" id="modal" hidden>
+  <div class="rcard" role="dialog" aria-modal="true" aria-labelledby="rnum">
+    <div class="rseal">♥</div>
+    <div class="label" id="rnum"></div>
+    <p class="rtext" id="rtext"></p>
+    <div class="rnav">
+      <button type="button" class="ghost" id="prev">←</button>
+      <button type="button" class="ghost" id="close">закрыть</button>
+      <button type="button" class="ghost" id="next">→</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const reasons = {{ reasons|tojson }};
+  if (!reasons.length) return;
+  const KEY = "reasons_opened_v1";
+  let opened = new Set();
+  try { opened = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch (e) {}
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...opened])); } catch (e) {} };
+  const tiles = [...document.querySelectorAll(".rtile")];
+  const modal = document.getElementById("modal"), num = document.getElementById("rnum"), txt = document.getElementById("rtext");
+  const progress = document.getElementById("progress");
+  let cur = 0;
+
+  function paint() {
+    tiles.forEach((t, i) => t.classList.toggle("open", opened.has(i)));
+    progress.textContent = `открыто ${opened.size} из ${reasons.length}` + (opened.size === reasons.length ? " 💗" : "");
+  }
+  function show(i) {
+    cur = (i + reasons.length) % reasons.length;
+    opened.add(cur); save(); paint();
+    num.textContent = `причина №${cur + 1}`;
+    txt.textContent = reasons[cur];
+    modal.hidden = false;
+    const card = modal.querySelector(".rcard");
+    card.classList.remove("pop"); void card.offsetWidth; card.classList.add("pop");
+  }
+  tiles.forEach(t => t.addEventListener("click", () => show(+t.dataset.i)));
+  document.getElementById("prev").onclick = () => show(cur - 1);
+  document.getElementById("next").onclick = () => show(cur + 1);
+  document.getElementById("close").onclick = () => { modal.hidden = true; };
+  modal.addEventListener("click", e => { if (e.target === modal) modal.hidden = true; });
+  document.addEventListener("keydown", e => {
+    if (modal.hidden) return;
+    if (e.key === "Escape") modal.hidden = true;
+    if (e.key === "ArrowRight") show(cur + 1);
+    if (e.key === "ArrowLeft") show(cur - 1);
+  });
+  document.getElementById("random").onclick = () => {
+    const closed = reasons.map((_, i) => i).filter(i => !opened.has(i));
+    const pool = closed.length ? closed : reasons.map((_, i) => i);
+    show(pool[Math.floor(Math.random() * pool.length)]);
+  };
+  paint();
+})();
+</script>
+{% endblock %}

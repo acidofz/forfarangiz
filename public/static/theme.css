@@ -109,3 +109,32 @@ canvas.snow{position:fixed;inset:0;pointer-events:none;z-index:4}
 .moment .photo{margin:6px 0 10px}
 .moment .letter p{font-size:16px}
 .story-end{font-family:"Cormorant Garamond",serif;font-style:italic;font-size:24px;color:var(--text);margin:10px 0 30px}
+
+/* ---------- 100 причин ---------- */
+.reasons-title{font-size:34px;line-height:1.15;margin-top:6px}
+.reasons-sub{font-size:15px;margin-top:4px}
+.reasons-progress{font-family:"Cormorant Garamond",serif;font-style:italic;font-size:20px;color:var(--accent);margin:6px 0 14px}
+.reasons-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.rtile{position:relative;margin:0;padding:0;aspect-ratio:1.25;border-radius:6px;cursor:pointer;overflow:hidden;
+  background:#fbf2e3;border:1px solid rgba(90,60,35,.18);box-shadow:0 3px 8px rgba(90,60,35,.10);color:var(--text)}
+.rtile::before{content:"";position:absolute;inset:0 0 auto 0;height:55%;background:#f4e6d0;clip-path:polygon(0 0,100% 0,50% 100%)}
+.rtile span{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;font:700 11px "Manrope",sans-serif;color:#f6d9c8;
+  background:radial-gradient(circle at 35% 35%,#c9493f,#8f2a23);box-shadow:0 2px 5px rgba(0,0,0,.25)}
+.rtile.open{background:#fffaf1;border-color:rgba(168,56,47,.25)}
+.rtile.open::before{opacity:.25}
+.rtile.open span{background:transparent;box-shadow:none;color:var(--accent);font-size:14px}
+.rtile:active{transform:scale(.96)}
+#random{margin-top:16px}
+.rmodal{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:rgba(40,25,15,.45);
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.rmodal[hidden]{display:none}
+.rcard{position:relative;width:min(420px,100%);background:#fffaf1;border-radius:18px;padding:36px 24px 18px;text-align:center;
+  box-shadow:0 20px 60px rgba(40,20,10,.35);border:1px solid rgba(90,60,35,.15)}
+.rcard.pop{animation:rpop .45s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes rpop{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:none}}
+.rseal{position:absolute;top:-22px;left:50%;transform:translateX(-50%);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+  color:#f6d9c8;font-size:18px;background:radial-gradient(circle at 35% 35%,#c9493f,#8f2a23);box-shadow:0 4px 10px rgba(0,0,0,.25)}
+.rtext{font-family:"Lora",serif;font-size:20px;line-height:1.6;color:var(--text);margin:10px 0 18px}
+.rnav{display:flex;gap:8px}
+.rnav button{flex:1;margin:0;padding:10px}

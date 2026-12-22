@@ -103,6 +103,13 @@ class QuestStep(db.Model):
     success = db.Column(db.String(200))
 
 
+class Reason(db.Model):
+    """«100 причин, почему я тебя люблю» — открываются после квеста «100 дней»."""
+    id = db.Column(db.Integer, primary_key=True)
+    position = db.Column(db.Integer, default=0)
+    text = db.Column(db.Text, nullable=False)
+
+
 DEFAULT_ENVELOPES = [
     ("Открой, когда грустно", "🌧️"),
     ("Открой, когда скучаешь по мне", "🫂"),

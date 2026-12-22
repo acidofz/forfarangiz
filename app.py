@@ -23,7 +23,7 @@ import storage as S  # noqa: E402
 import event as E  # noqa: E402
 import telegram as T  # noqa: E402
 from models import (DEFAULT_ENVELOPES, KV, Envelope, MissYou, Moment, Note,  # noqa: E402
-                    QuestStep, SharedItem, SharedPhoto, db)
+                    QuestStep, Reason, SharedItem, SharedPhoto, db)
 
 ON_VERCEL = bool(os.getenv("VERCEL"))
 IMG_EXT = {"jpg", "jpeg", "png", "webp", "gif", "heic"}
@@ -357,6 +357,30 @@ def register_routes(app: Flask):
                                days=days, has_story=has_story, has_quest=len(E.steps()) > 0,
                                preview=not E.is_open())
 
+    @app.get("/reasons")
+    @require_event
+    def reasons():
+        if not session.get("admin") and not E.quest_done(session):
+            return redirect(url_for("event_quest"))
+        items = [r.text for r in Reason.query.order_by(Reason.position, Reason.id).all()]
+        return render_template("reasons.html", reasons=items)
+
+    @app.route("/admin/reasons", methods=["GET", "POST"])
+    @require_admin
+    def admin_reasons():
+        if request.method == "POST":
+            check_csrf()
+            lines = [ln.strip() for ln in request.form.get("reasons", "").splitlines()]
+            lines = [ln for ln in lines if ln][:200]
+            Reason.query.delete()
+            for i, ln in enumerate(lines):
+                db.session.add(Reason(position=i, text=ln[:500]))
+            db.session.commit()
+            flash(f"Сохранено: {len(lines)} причин")
+            return redirect(url_for("admin_reasons"))
+        items = [r.text for r in Reason.query.order_by(Reason.position, Reason.id).all()]
+        return render_template("admin/reasons.html", text="\n".join(items), count=len(items))
+
     @app.get("/flowers")
     @require_event
     def flowers():
@@ -384,7 +408,7 @@ def register_routes(app: Flask):
         intro = {"emoji": "🎄", "title": E.text("event_title"), "text": [E.text("event_quest_intro")],
                  "button": "Начать"}
         return render_template("quest.html", intro=intro, wrong=Q.WRONG, hint_after=Q.HINT_AFTER,
-                               api=url_for("q100_state"), home_url=url_for("story"))
+                               api=url_for("q100_state"), home_url=url_for("reasons"))
 
     @app.get("/api/q100")
     @require_event
@@ -394,7 +418,7 @@ def register_routes(app: Flask):
         if lvl < 0:
             return jsonify(stage="intro")
         if lvl >= len(all_steps):
-            return jsonify(stage="final", final=E.final(url_for("story")), total=len(all_steps))
+            return jsonify(stage="final", final=E.final(url_for("reasons")), total=len(all_steps))
         return jsonify(stage="level", level=E.public_level(lvl, all_steps))
 
     @app.post("/api/q100/start")
@@ -418,7 +442,7 @@ def register_routes(app: Flask):
         if E.check(answer, step):
             session[E.SESSION_KEY] = lvl + 1
             if lvl + 1 == len(all_steps) and not session.get("admin"):
-                T.notify_other("her", "🎁 Фарангиз прошла квест «100 дней»! Она уже знает, где тебя искать")
+                T.notify_other("her", "🎁 Фарангиз прошла квест «100 дней» и открыла 100 причин 💗")
             return jsonify(correct=True, success=step.success or "Верно! 💗")
         return jsonify(correct=False)
 

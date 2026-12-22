@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}100 причин{% endblock %}
+{% block content %}
+<div class="wrap wide">
+  <a class="back" href="{{ url_for('admin_event') }}">← 100 дней</a>
+  <h2>💌 100 причин</h2>
+  {% for m in get_flashed_messages() %}<div class="flash">{{ m }}</div>{% endfor %}
+  <form class="card" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <p>Сейчас: <b>{{ count }}</b>. Одна причина — одна строка. Порядок строк = номера конвертов.
+      Откроются ей после квеста «100 дней».</p>
+    <div class="field">
+      <textarea name="reasons" style="min-height:60vh;font-size:15px;line-height:1.6" placeholder="Ты смеёшься так, что…">{{ text }}</textarea>
+    </div>
+    <button>Сохранить</button>
+  </form>
+  <a class="btn ghost" href="{{ url_for('reasons') }}">Посмотреть как она</a>
+</div>
+{% endblock %}
