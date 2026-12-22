@@ -11,34 +11,56 @@
   .bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:14px 16px calc(14px + env(safe-area-inset-bottom));
     opacity:0;transition:opacity .8s;font:600 14px system-ui,sans-serif}
   .bar.show{opacity:1}
+  .kinds{position:fixed;left:0;right:0;top:0;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;
+    padding:calc(12px + env(safe-area-inset-top)) 12px 12px;opacity:0;transition:opacity .8s;font:600 13px system-ui,sans-serif}
+  .kinds.show{opacity:1}
+  .kinds button{color:rgba(255,255,255,.7);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);
+    border-radius:999px;padding:7px 12px;font:inherit;cursor:pointer}
+  .kinds button.on{color:#fff;background:rgba(255,93,143,.35);border-color:rgba(255,150,185,.6)}
   .bar a,.bar button{color:rgba(255,255,255,.75);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);
     border-radius:999px;padding:9px 16px;text-decoration:none;font:inherit;cursor:pointer}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div class="kinds" id="kinds">
+  <button type="button" data-k="lily">🌸 Лилии</button>
+  <button type="button" data-k="rose">🌹 Розы</button>
+  <button type="button" data-k="tulip">🌷 Тюльпаны</button>
+  <button type="button" data-k="daisy">🌼 Ромашки</button>
+  <button type="button" data-k="mix">💐 Микс</button>
+</div>
 <div class="bar" id="bar">
   <a href="{{ back_url }}">← назад</a>
   <button id="again" type="button">↻ ещё раз</button>
 </div>
 <script src="{{ url_for('static', filename='flowers.js') }}"></script>
 <script>
-(async function () {
-  const canvas = document.getElementById("c"), bar = document.getElementById("bar");
-  let scene, last;
+(function () {
+  const canvas = document.getElementById("c"), bar = document.getElementById("bar"), kindsEl = document.getElementById("kinds");
+  const params = new URLSearchParams(location.search);
+  let kind = CodeFlowers.KINDS.concat("mix").includes(params.get("kind")) ? params.get("kind") : "lily";
+  let seed = 23122026, first = true, scene, last, raf;
+  function mark() { kindsEl.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === kind)); }
   function start() {
-    bar.classList.remove("show");
-    scene = CodeFlowers.createScene(canvas, {});
+    bar.classList.remove("show"); kindsEl.classList.remove("show"); mark();
+    // первый показ — розовые лилии, как в оригинальном видео; дальше расцветки случайные
+    scene = CodeFlowers.createScene(canvas, { kind, seed, palettes: first && kind === "lily" ? [0, 0, 0] : null });
+    first = false;
     last = performance.now();
-    requestAnimationFrame(loop);
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    const done = scene.step(dt);
-    if (done) bar.classList.add("show");
-    requestAnimationFrame(loop);
+    if (scene.step(dt)) { bar.classList.add("show"); kindsEl.classList.add("show"); return; }   // готово — дальше не тратим батарею
+    raf = requestAnimationFrame(loop);
   }
-  document.getElementById("again").onclick = start;
+  kindsEl.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    kind = b.dataset.k; seed = (Math.random() * 1e9) | 0;
+    history.replaceState(null, "", "?kind=" + kind); start();
+  });
+  document.getElementById("again").onclick = () => { seed = (Math.random() * 1e9) | 0; start(); };
   addEventListener("resize", () => { clearTimeout(window.__rz); window.__rz = setTimeout(start, 300); });
   start();
 })();
